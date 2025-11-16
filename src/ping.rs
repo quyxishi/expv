@@ -1,3 +1,4 @@
+use regex::Regex;
 use std::net::{IpAddr, ToSocketAddrs};
 use tokio::process::Command;
 
@@ -16,14 +17,23 @@ fn is_ipv6_addr(target: &str) -> bool {
 
 fn extract_latency(output: &str) -> Option<f64> {
     // "round-trip min/avg/max/stddev = 9.666/9.666/9.666/nan ms" からの抽出
-    if let Some(stats_line) = output.lines().find(|line| line.contains("round-trip")) {
-        if let Some(values) = stats_line.split('=').nth(1) {
-            if let Some(avg) = values.split('/').nth(1) {
-                return avg.trim().parse::<f64>().ok();
-            }
-        }
-    }
-    None
+    #[cfg(target_family = "unix")]
+    const LATENCY_REGEX: &str = r"round-trip.+?=\s*?([\d.,]+)/([\d.,]+)/([\d.,]+)/.+?";
+    #[cfg(target_family = "unix")]
+    const LATENCY_GROUP_IDX: usize = 2;
+
+    // Minimum = 101ms, Maximum = 101ms, Average = 101ms
+    #[cfg(target_family = "windows")]
+    const LATENCY_REGEX: &str = r"\s+?Minimum\s*?=\s*?([\d.,]+).+?,\s*?Maximum\s*?=\s*?([\d.,]+).+?,\s*?Average\s*?=\s*?([\d.,]+).+?";
+    #[cfg(target_family = "windows")]
+    const LATENCY_GROUP_IDX: usize = 3;
+
+    let regex = Regex::new(LATENCY_REGEX).unwrap();
+    let captures = regex.captures(output)?;
+
+    captures
+        .get(LATENCY_GROUP_IDX)
+        .and_then(|m| m.as_str().trim().parse::<f64>().ok())
 }
 
 pub async fn ping(target: &str) -> (bool, Option<f64>) {
