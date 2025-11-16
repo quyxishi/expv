@@ -30,19 +30,46 @@ pub async fn ping(target: &str) -> (bool, Option<f64>) {
     let is_ipv6 = is_ipv6_addr(target);
 
     let output = if is_ipv6 {
-        Command::new("ping6")
-            .arg("-c")
-            .arg("1")
-            .arg(target)
-            .output()
-            .await
+        #[cfg(target_family = "unix")]
+        {
+            Command::new("ping6")
+                .arg("-c")
+                .arg("1")
+                .arg(target)
+                .output()
+                .await
+        }
+
+        #[cfg(target_family = "windows")]
+        {
+            Command::new("ping")
+                .arg("-6")
+                .arg("-n")
+                .arg("1")
+                .arg(target)
+                .output()
+                .await
+        }
     } else {
-        Command::new("ping")
-            .arg("-c")
-            .arg("1")
-            .arg(target)
-            .output()
-            .await
+        #[cfg(target_family = "unix")]
+        {
+            Command::new("ping")
+                .arg("-c")
+                .arg("1")
+                .arg(target)
+                .output()
+                .await
+        }
+
+        #[cfg(target_family = "windows")]
+        {
+            Command::new("ping")
+                .arg("-n")
+                .arg("1")
+                .arg(target)
+                .output()
+                .await
+        }
     };
 
     match output {
